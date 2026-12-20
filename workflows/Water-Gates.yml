@@ -1,0 +1,54 @@
+name: Water-Gates
+
+concurrency:
+    group: Water-Gates-${{ github.workflow }}-${{ github.ref }}
+    cancel-in-progress: true
+
+on:
+    workflow_dispatch:
+    workflow_call:
+
+jobs:
+    Water-Gates:
+        runs-on: [self-hosted, macOS]
+
+        env:
+            DO_NOT_TRACK: 1
+            TELEMETRY_DISABLED: 1
+
+        steps:
+            - uses: actions/checkout@v4.2.2
+
+            - name: Require Water Target ledgers
+              working-directory: Land/Element/Water
+              run: |
+                  set -euo pipefail
+                  for File in Target/Coverage.json Target/RouteState.json Target/Selfcheck.json; do
+                      test -f "$File" || { echo "missing $File: run Harness/Corroborate/Route --Promote before Water-Gates"; exit 1; }
+                  done
+
+            - name: Build Water
+              working-directory: Land/Element/Water
+              run: cargo build -p Water --offline
+
+            - name: Water Route gate
+              working-directory: Land/Element/Water
+              run: ./Target/debug/Water Route --WaterDir Target
+
+            - name: Water Selfcheck
+              working-directory: Land/Element/Water
+              run: ./Target/debug/Water Selfcheck --WaterDir Target
+
+            - name: Water Emit product-only
+              working-directory: Land/Element/Water
+              run: ./Target/debug/Water Emit --Mountain ../Mountain --WaterDir Target
+
+            - name: Verify emitted trees are deterministic
+              working-directory: Land
+              run: |
+                  set -euo pipefail
+                  git diff --exit-code -- \
+                    Element/Mountain/Configuration/Generated \
+                    Element/Vine/Configuration/Generated \
+                    Element/Wind/Configuration/Generated \
+                    Element/Cocoon/Configuration/Generated
